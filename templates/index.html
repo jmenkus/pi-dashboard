@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=800, initial-scale=1.0">
+  <title>Dashboard</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 800px; height: 400px; overflow: hidden; }
+    body {
+      background: #111;
+      color: #eee;
+      font-family: monospace;
+      font-size: 13px;
+      padding: 0.5rem;
+      display: flex;
+      gap: 0.5rem;
+    }
+
+    h2 { color: #666; font-size: 0.7em; text-transform: uppercase;
+         margin-bottom: 0.4rem; letter-spacing: 0.08em; }
+    .card {
+      background: #1e1e1e;
+      border-radius: 6px;
+      padding: 0.6rem 0.75rem;
+    }
+
+    /* ---- Left column: weather ---- */
+    #weather-card {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+    .weather-summary { display: flex; align-items: baseline; gap: 1rem; margin-bottom: 0.4rem; flex-wrap: wrap; }
+    #weather-temp { font-size: 2.6em; font-weight: bold; line-height: 1; }
+    .weather-details { color: #aaa; font-size: 0.8em; line-height: 1.7; }
+    .weather-charts { display: flex; flex-direction: row; gap: 6px; margin-top: 0.5rem; }
+    .wx-panel { flex: 1; min-width: 0; }
+    .wx-panel-title { font-size: 0.65em; color: #555; text-transform: uppercase; margin-bottom: 2px; }
+
+    .spark { display: block; width: 100%; overflow: visible; }
+    .spark path.line { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+    .spark path.area { stroke: none; opacity: 0.15; }
+
+    /* ---- Right column ---- */
+    #right-col {
+      width: 240px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    #subway-card { display: flex; flex-direction: column; }
+
+    /* ADS-B */
+    #adsb-card { display: none; }
+    #adsb-card.active { display: flex; flex-direction: column; }
+    .adsb-body { display: flex; align-items: center; gap: 0.75rem; margin-top: 0.25rem; }
+    .adsb-arrow-wrap { flex-shrink: 0; }
+    .adsb-info { font-size: 0.85em; line-height: 1.7; }
+    .adsb-flight { font-size: 1.2em; font-weight: bold; }
+    .adsb-dim { color: #666; font-size: 0.75em; }
+    .subway-table { width: 100%; border-collapse: collapse; }
+    .subway-table th {
+      color: #666; font-size: 0.7em; text-transform: uppercase;
+      text-align: left; padding: 0 0 0.4rem 0; border-bottom: 1px solid #2a2a2a;
+    }
+    .subway-table th:not(:first-child) { text-align: center; }
+    .subway-table td { padding: 0.5rem 0; vertical-align: middle; font-size: 1.05em; }
+    .subway-table td:not(:first-child) { text-align: center; color: #ccc; }
+    .subway-table tr:not(:last-child) td { border-bottom: 1px solid #242424; }
+
+    .bullet {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 1.5em; height: 1.5em; border-radius: 50%;
+      font-weight: bold; font-size: 0.85em; margin-right: 0.2em; color: #fff;
+    }
+    .bullet-2, .bullet-3 { background: #EE352E; }
+    .bullet-A, .bullet-C { background: #0039A6; }
+
+    #weather-date { margin-left: auto; text-align: right; color: #aaa; font-size: 0.8em; line-height: 1.7; align-self: flex-start; }
+    #date-hebrew { color: #666; font-size: 0.85em; }
+    #last-updated { color: #444; font-size: 0.6em; margin-top: auto; padding-top: 0.4rem; }
+  </style>
+</head>
+<body>
+
+  <div class="card" id="weather-card">
+    <h2>Weather</h2>
+    <div class="weather-summary">
+      <div id="weather-temp">--</div>
+      <div class="weather-details">
+        <div id="weather-desc">--</div>
+        <div id="weather-feels">--</div>
+        <div id="weather-aqi">--</div>
+        <div id="weather-uv">--</div>
+        <div id="weather-highlow">--</div>
+      </div>
+      <div id="weather-date">
+        <div id="date-gregorian">--</div>
+        <div id="date-hebrew">--</div>
+      </div>
+    </div>
+    <div class="weather-charts">
+      <div class="wx-panel">
+        <div class="wx-panel-title">Temp (°F)</div>
+        <svg id="svg-temp" class="spark" viewBox="0 0 200 80" preserveAspectRatio="none" height="80"><path id="area-temp" class="area" fill="#e87"/><path id="line-temp" class="line" stroke="#e87"/></svg>
+      </div>
+      <div class="wx-panel">
+        <div class="wx-panel-title">Precip (%)</div>
+        <svg id="svg-precip" class="spark" viewBox="0 0 200 80" preserveAspectRatio="none" height="80"><path id="area-precip" class="area" fill="#48f"/><path id="line-precip" class="line" stroke="#48f"/></svg>
+      </div>
+      <div class="wx-panel">
+        <div class="wx-panel-title">UV index</div>
+        <svg id="svg-uv" class="spark" viewBox="0 0 200 80" preserveAspectRatio="none" height="80"><path id="area-uv" class="area" fill="#fc4"/><path id="line-uv" class="line" stroke="#fc4"/></svg>
+      </div>
+    </div>
+  </div>
+
+  <div id="right-col">
+    <div class="card" id="subway-card">
+      <h2>Subway — Fulton St</h2>
+      <div id="subway-arrivals">Loading...</div>
+      <div id="last-updated"></div>
+    </div>
+
+    <div class="card" id="adsb-card">
+      <h2>Nearby Aircraft</h2>
+      <div class="adsb-body">
+        <div class="adsb-arrow-wrap">
+          <svg width="56" height="56" viewBox="-28 -28 56 56">
+            <circle r="26" fill="none" stroke="#333" stroke-width="1"/>
+            <!-- N/S/E/W ticks -->
+            <line x1="0" y1="-26" x2="0" y2="-20" stroke="#444" stroke-width="1"/>
+            <line x1="0" y1="26"  x2="0" y2="20"  stroke="#444" stroke-width="1"/>
+            <line x1="-26" y1="0" x2="-20" y2="0" stroke="#444" stroke-width="1"/>
+            <line x1="26" y1="0"  x2="20" y2="0"  stroke="#444" stroke-width="1"/>
+            <text x="0" y="-17" text-anchor="middle" font-size="6" fill="#555">N</text>
+            <g id="adsb-arrow" transform="rotate(0)">
+              <polygon points="0,-18 4,-6 0,-10 -4,-6" fill="#eee"/>
+            </g>
+          </svg>
+        </div>
+        <div class="adsb-info">
+          <div class="adsb-flight" id="adsb-flight">--</div>
+          <div id="adsb-type">--</div>
+          <div id="adsb-route">--</div>
+          <div class="adsb-dim" id="adsb-dist">--</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const WX_CODES = {
+      0: "Clear", 1: "Mostly clear", 2: "Partly cloudy", 3: "Overcast",
+      45: "Fog", 48: "Icy fog", 51: "Light drizzle", 53: "Drizzle", 55: "Heavy drizzle",
+      61: "Light rain", 63: "Rain", 65: "Heavy rain",
+      71: "Light snow", 73: "Snow", 75: "Heavy snow",
+      80: "Showers", 81: "Heavy showers", 82: "Violent showers",
+      95: "Thunderstorm", 99: "Thunderstorm w/ hail"
+    };
+
+    const VW = 200;
+
+    function fmtHour(isoStr) {
+      const hr = new Date(isoStr).getHours();
+      if (hr === 0) return "12a";
+      if (hr === 12) return "12p";
+      return hr < 12 ? `${hr}a` : `${hr - 12}p`;
+    }
+
+    function svgEl(tag, attrs, svg) {
+      const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+      svg.appendChild(el);
+      return el;
+    }
+
+    function renderSpark(svgId, lineId, areaId, values, minVal, maxVal, gridValues, gridLabels, times) {
+      const svg = document.getElementById(svgId);
+      const VH = parseFloat(svg.getAttribute("viewBox").split(" ")[3]);
+      const L = 22, R = 4, T = 5, B = times ? 12 : 5;
+      const cw = VW - L - R, ch = VH - T - B;
+
+      svg.querySelectorAll(".dynamic").forEach(e => e.remove());
+
+      const range = maxVal - minVal || 1;
+      const cx = i => L + (i / (values.length - 1)) * cw;
+      const cy = v => T + ch - ((v - minVal) / range) * ch;
+
+      for (let i = 0; i < gridValues.length; i++) {
+        const y = cy(gridValues[i]);
+        svgEl("line", { class: "dynamic", x1: L, y1: y, x2: L + cw, y2: y,
+          stroke: "#2a2a2a", "stroke-width": "0.5" }, svg);
+        svgEl("text", { class: "dynamic", x: L - 3, y: y + 3,
+          "text-anchor": "end", "font-size": "7", fill: "#555" }, svg).textContent = gridLabels[i];
+      }
+
+      if (times) {
+        times.forEach((t, i) => {
+          if (i % 6 === 0) {
+            const x = cx(i);
+            const anchor = i === 0 ? "start" : i >= times.length - 2 ? "end" : "middle";
+            svgEl("text", { class: "dynamic", x, y: VH - 1,
+              "text-anchor": anchor, "font-size": "7", fill: "#555" }, svg).textContent = fmtHour(t);
+          }
+        });
+      }
+
+      const pts = values.map((v, i) => `${i === 0 ? "M" : "L"}${cx(i).toFixed(1)},${cy(v).toFixed(1)}`).join(" ");
+      document.getElementById(lineId).setAttribute("d", pts);
+      const base = cy(minVal);
+      document.getElementById(areaId).setAttribute("d",
+        pts + ` L${cx(values.length - 1).toFixed(1)},${base} L${cx(0).toFixed(1)},${base} Z`);
+    }
+
+    function aqiLabel(aqi) {
+      if (aqi <= 50)  return "Good";
+      if (aqi <= 100) return "Moderate";
+      if (aqi <= 150) return "Sensitive";
+      if (aqi <= 200) return "Unhealthy";
+      if (aqi <= 300) return "Very Unhealthy";
+      return "Hazardous";
+    }
+
+    async function updateWeather() {
+      const data = await fetch("/api/weather").then(r => r.json());
+      document.getElementById("weather-temp").textContent = `${Math.round(data.temp)}°F`;
+      document.getElementById("weather-desc").textContent = WX_CODES[data.code] ?? "Unknown";
+      document.getElementById("weather-feels").textContent =
+        `Feels like ${Math.round(data.feels_like)}°F`;
+      document.getElementById("weather-aqi").textContent =
+        data.aqi != null ? `AQI ${data.aqi} · ${aqiLabel(data.aqi)}` : "";
+      document.getElementById("weather-uv").textContent = `UV max ${data.uv_max}`;
+      document.getElementById("weather-highlow").textContent =
+        `H ${Math.round(data.high)}° L ${Math.round(data.low)}°`;
+
+      const h = data.hourly;
+      const tMin = Math.floor(Math.min(...h.temp) / 5) * 5;
+      const tMax = Math.ceil(Math.max(...h.temp) / 5) * 5;
+      const tGrid = [], tLabels = [];
+      for (let v = tMin; v <= tMax; v += 5) { tGrid.push(v); tLabels.push(v + "°"); }
+
+      renderSpark("svg-temp", "line-temp", "area-temp",
+        h.temp, tMin, tMax, tGrid, tLabels, h.time);
+      renderSpark("svg-precip", "line-precip", "area-precip",
+        h.precip_prob, 0, 100, [0, 50, 100], ["0", "50", "100"], null);
+
+      renderSpark("svg-uv", "line-uv", "area-uv",
+        h.uv, 0, 10, [0, 5, 10], ["0", "5", "10"], null);
+    }
+
+    const LINES = [
+      { routes: ["2", "3"], key: "2/3" },
+      { routes: ["A", "C"], key: "A/C" },
+    ];
+
+    function bullets(routes) {
+      return routes.map(r => `<span class="bullet bullet-${r}">${r}</span>`).join("");
+    }
+
+    function formatTimes(times) {
+      const filtered = (times || []).filter(m => m >= 5).slice(0, 2);
+      if (!filtered.length) return "<span style='color:#555'>—</span>";
+      return filtered.map(m => `<span>${m}m</span>`).join("  ");
+    }
+
+    async function updateSubway() {
+      const data = await fetch("/api/subway").then(r => r.json());
+      document.getElementById("subway-arrivals").innerHTML = `
+        <table class="subway-table">
+          <thead><tr><th></th><th>Brooklyn</th><th>Uptown</th></tr></thead>
+          <tbody>
+            ${LINES.map(line => `
+              <tr>
+                <td>${bullets(line.routes)}</td>
+                <td>${formatTimes(data[line.key + " S"])}</td>
+                <td>${formatTimes(data[line.key + " N"])}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>`;
+    }
+
+    let adsbAircraft = [];
+    let adsbIndex = 0;
+    let adsbCycleTimer = null;
+
+    function showAdsb(a) {
+      document.getElementById("adsb-flight").textContent = a.flight || "Unknown";
+      document.getElementById("adsb-type").textContent = a.operator || a.type || "—";
+      const route = [a.origin, a.dest].filter(Boolean).join(" → ");
+      document.getElementById("adsb-route").textContent = route || "—";
+      document.getElementById("adsb-dist").textContent =
+        `${a.distance} mi · ${a.altitude != null ? a.altitude + " ft" : "?"}`;
+      document.getElementById("adsb-arrow").setAttribute("transform", `rotate(${a.bearing})`);
+    }
+
+    function cycleAdsb() {
+      if (!adsbAircraft.length) return;
+      adsbIndex = adsbIndex % adsbAircraft.length;
+      showAdsb(adsbAircraft[adsbIndex]);
+      adsbIndex++;
+    }
+
+    async function updateAdsb() {
+      const data = await fetch("/api/adsb").then(r => r.json());
+      const card = document.getElementById("adsb-card");
+
+      if (!data.length) {
+        card.classList.remove("active");
+        clearInterval(adsbCycleTimer);
+        adsbCycleTimer = null;
+        adsbAircraft = [];
+        return;
+      }
+
+      adsbAircraft = data;
+      card.classList.add("active");
+      adsbIndex = 0;
+      cycleAdsb();
+
+      if (!adsbCycleTimer) {
+        adsbCycleTimer = setInterval(cycleAdsb, 5000);
+      }
+    }
+
+    async function updateDate() {
+      const data = await fetch("/api/date").then(r => r.json());
+      document.getElementById("date-gregorian").textContent = data.gregorian;
+      document.getElementById("date-hebrew").textContent = data.hebrew;
+    }
+
+    async function refresh() {
+      await Promise.all([updateWeather(), updateSubway()]);
+      document.getElementById("last-updated").textContent =
+        "Updated: " + new Date().toLocaleTimeString();
+    }
+
+    refresh();
+    setInterval(refresh, 30000);
+    updateDate();
+    updateAdsb();
+    setInterval(updateAdsb, 30000);
+  </script>
+</body>
+</html>

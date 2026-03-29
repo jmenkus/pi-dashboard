@@ -1,0 +1,4 @@
+pi-dash/
+__pycache__/
+*.pyc
+.env
