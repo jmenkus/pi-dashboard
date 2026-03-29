@@ -205,17 +205,19 @@ def adsb():
             continue
         if s[8]:  # on_ground
             continue
+        baro_alt_m = s[7]
+        if baro_alt_m is None or baro_alt_m < 0:
+            continue
         dist = haversine_miles(LAT, LON, alat, alon)
         if dist > 25.0:
             continue
-        baro_alt = s[7]
         aircraft.append({
             "flight":   (s[1] or "").strip(),
             "type":     "",
             "operator": s[2] or "",
             "origin":   "",
             "dest":     "",
-            "altitude": round(baro_alt * 3.28084) if baro_alt else None,
+            "altitude": round(baro_alt_m * 3.28084),
             "speed":    round(s[9] * 1.94384) if s[9] else None,  # m/s to knots
             "distance": round(dist, 2),
             "bearing":  round(calc_bearing(LAT, LON, alat, alon)),

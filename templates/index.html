@@ -136,9 +136,8 @@
             <line x1="-26" y1="0" x2="-20" y2="0" stroke="#444" stroke-width="1"/>
             <line x1="26" y1="0"  x2="20" y2="0"  stroke="#444" stroke-width="1"/>
             <text x="0" y="-17" text-anchor="middle" font-size="6" fill="#555">N</text>
-            <g id="adsb-arrow" transform="rotate(0)">
-              <polygon points="0,-18 4,-6 0,-10 -4,-6" fill="#eee"/>
-            </g>
+            <line id="arrow-line" x1="0" y1="0" x2="0" y2="-18" stroke="#eee" stroke-width="1.5" stroke-linecap="round"/>
+            <polygon id="arrow-head" points="0,-4 3,2 -3,2" fill="#eee"/>
           </svg>
         </div>
         <div class="adsb-info">
@@ -146,6 +145,7 @@
           <div id="adsb-type">--</div>
           <div id="adsb-route">--</div>
           <div class="adsb-dim" id="adsb-dist">--</div>
+          <div class="adsb-dim" id="adsb-speed">--</div>
         </div>
       </div>
     </div>
@@ -287,14 +287,40 @@
     let adsbIndex = 0;
     let adsbCycleTimer = null;
 
+    const USER_ALT_FT = 350;
+
+    function updateArrow(bearing, altitudeFt, distanceMiles) {
+      const relAlt = Math.max(0, (altitudeFt || 0) - USER_ALT_FT);
+      const horizFt = distanceMiles * 5280;
+      const elevRad = Math.atan2(relAlt, horizFt);
+      const bRad = bearing * Math.PI / 180;
+
+      // Project 3D unit vector onto north-facing screen plane
+      // x = east, y = up (inverted for SVG)
+      const scale = 18;
+      const tx = Math.sin(bRad) * Math.cos(elevRad) * scale;
+      const ty = -Math.sin(elevRad) * scale;
+
+      document.getElementById("arrow-line").setAttribute("x2", tx.toFixed(2));
+      document.getElementById("arrow-line").setAttribute("y2", ty.toFixed(2));
+
+      const rotDeg = Math.atan2(tx, -ty) * 180 / Math.PI;
+      document.getElementById("arrow-head").setAttribute("transform",
+        `translate(${tx.toFixed(2)},${ty.toFixed(2)}) rotate(${rotDeg.toFixed(1)})`);
+
+      return Math.round(elevRad * 180 / Math.PI);
+    }
+
     function showAdsb(a) {
       document.getElementById("adsb-flight").textContent = a.flight || "Unknown";
       document.getElementById("adsb-type").textContent = a.operator || a.type || "—";
       const route = [a.origin, a.dest].filter(Boolean).join(" → ");
       document.getElementById("adsb-route").textContent = route || "—";
+      const elevDeg = updateArrow(a.bearing, a.altitude, a.distance);
       document.getElementById("adsb-dist").textContent =
-        `${a.distance} mi · ${a.altitude != null ? a.altitude + " ft" : "?"}`;
-      document.getElementById("adsb-arrow").setAttribute("transform", `rotate(${a.bearing})`);
+        `${a.distance} mi · ${a.altitude != null ? a.altitude.toLocaleString() + " ft" : "?"} · ${elevDeg}°`;
+      document.getElementById("adsb-speed").textContent =
+        a.speed != null ? `${a.speed} kts` : "";
     }
 
     function cycleAdsb() {
